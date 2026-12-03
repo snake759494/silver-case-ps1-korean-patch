@@ -51,11 +51,11 @@ def cell(code):
     if code==0xDD: return 142
     if 0xA7<=code<=0xAF: return 144+code-0xA7
     raise ValueError(code)
-def font_patch(b, bg=0, ink=7, sh=4):
+def font_patch(b, bg=0, ink=7, sh=4, off=0x6c):
     """redraw syllable glyphs in menu font TIM (g20/009 @0x6c, 192x112 4bpp, 8x16 cells)."""
     import numpy as np
     from PIL import Image,ImageDraw,ImageFont
-    b=bytearray(b);off=0x6c;p=off+8;p+=struct.unpack_from('<I',b,p)[0]
+    b=bytearray(b);p=off+8;p+=struct.unpack_from('<I',b,p)[0]
     l,x,y,w,h=struct.unpack_from('<IHHHH',b,p);W=w*4;pp=p+12
     px=np.frombuffer(bytes(b[pp:pp+W*h//2]),np.uint8).reshape(h,W//2)
     n=np.zeros((h,W),np.uint8);n[:,0::2]=px&15;n[:,1::2]=px>>4

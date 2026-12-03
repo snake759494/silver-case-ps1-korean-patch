@@ -2,7 +2,7 @@
 import sys,os;sys.path.insert(0,'tools')
 from emu import Emu
 from PIL import Image
-S=r'C:/Users/Jay/AppData/Local/Temp/claude/fd282cac11a9dc31/827be03f-b420-4642-8307-737dd2d0fd30/scratchpad'
+S=os.environ["SP"]
 e=Emu(46700)
 if os.environ.get('LOAD'): e(cmd='load',path=os.path.abspath(os.environ['LOAD']))
 ims=[]

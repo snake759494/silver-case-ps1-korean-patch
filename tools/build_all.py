@@ -148,6 +148,8 @@ def main():
         import names
         EXTRA[(20, 9)] = names.font_patch(open(os.path.join(FILES, 'g20/009.bin'), 'rb').read())
         EXTRA[(20, 11)] = names.font_patch(open(os.path.join(FILES, 'g20/011.bin'), 'rb').read(), bg=7, ink=1, sh=6)
+        import dotfont
+        EXTRA.update(dotfont.patches())
         import pcui
         EXTRA.update(pcui.patches())
         import titlelogo
@@ -220,6 +222,7 @@ def main():
     el, ez = T.files['/SLPS_023.20']
     exe = T.d.readfile(el, ez)
     nexe, nmsg = hwtext.patch_exe(exe)
+    nexe = dotfont.exe_patch(nexe)
     assert len(nexe) == ez
     r.write(el, nexe)
     print('exe memcard msgs:', nmsg)

@@ -2,7 +2,7 @@
 import sys,os,hashlib;sys.path.insert(0,'tools')
 from emu import Emu
 from PIL import Image
-S=r'C:/Users/Jay/AppData/Local/Temp/claude/fd282cac11a9dc31/827be03f-b420-4642-8307-737dd2d0fd30/scratchpad'
+S=os.environ["SP"]
 side,n,taps,k,name=sys.argv[1],int(sys.argv[2]),int(sys.argv[3]),int(sys.argv[4]),sys.argv[5]
 e=Emu(46700);e(cmd='load',path=os.path.abspath('work/allcase.state'))
 e.tap('left' if side=='t' else 'right',4,40);e.tap('a',4,100)
