@@ -14,7 +14,7 @@ MSG = {2: '메모리 카드 확인 중', 4: '메모리 카드', 5: '빼면 안 �
        29: '불러올까요?', 30: '변경됨', 31: '저장할까요?', 32: '저장할까요?',
        37: '포맷할 수 없음', 38: '확인할 수 없음', 39: '메모리 카드에', 40: '저장됨'}
 # cells no string uses; the bottom texture row (0xE1-) is overwritten by the game, so it is off limits
-FREE = [0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0xB0, 0xDE, 0xDF, 0x7F] + [ord(c) for c in '@{}|~^`;&$="#*+<>' + chr(92)]
+FREE = [0xA1, 0xA2, 0xA3, 0xA4, 0x71, 0xB0, 0xDE, 0xDF, 0x7F] + [ord(c) for c in '@{}|~^`;&$="#*+<>' + chr(92)]
 
 
 def _need():

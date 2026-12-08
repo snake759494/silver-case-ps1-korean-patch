@@ -32,7 +32,12 @@ CMAP = TTFont(os.path.join(ROOT, 'NanumSquareNeo-dEb.ttf')).getBestCmap()
 MISSING = {}
 
 
-MAILFIX = [(r'^Fren:', 'From:'), (r'^Te:', 'To:'), ('S.IN0HANA', 'S.INOHANA'), ('shiqe', 'shige'),
+MAILFIX = [('juik@kipple.ie.jp', 'junk@kipple.ne.jp'), ('beeknark', 'bookmark'), ('beekeid', 'bookend'),
+           ('kanuiiet.cen', 'kamuinet.com'), ('jk#Z#.cen', 'jk#Zx.com'), (r'\.cen/', '.com/'),
+           ('syekutyusyekubutu', 'syokutyusyokubutu'), ('diiet.ie.jp', 'dnnet.ne.jp'), ('drean1999', 'dream1999'),
+           ('le[?〓]e1999', 'love1999'), (r'1999\.e[?〓]e', '1999.exe'), ('[0O]iliie', 'Online'), (r' Eid\)', ' End)'),
+           ('epei iew nail', 'open new mail'), ('NUii[〓=?]7', 'NUni x7'), (r'G\(5\.05', 'GC5.05'), ('HlGHLY', 'HIGHLY'), ('riqht', 'right'),
+           (r'^Fren:', 'From:'), (r'^Te:', 'To:'), ('S.IN0HANA', 'S.INOHANA'), ('shiqe', 'shige'),
            ("Teday's W0RD", "Today's WORD"), ('W0RD', 'WORD'), ('Weekly letters', 'Weekly Lovers'),
            (r'< ?ie-iane ?>|\(ie-iane\)', '<no-name>'), (r'< ?ie-title ?>|\(ie-title\)', '<no-title>'),
            (r'^(Date: ?)Sui', r'\g<1>Sun'), (r'^(Date: ?)Mei', r'\g<1>Mon'), (r'^(Date:.*)Jui ', r'\g<1>Jul '), (r'^(Date:.*)Auq ', r'\g<1>Aug ')]
@@ -77,23 +82,39 @@ def wrap(line, limit):
     return res
 
 
+def shrink(l, limit):
+    # 초상화 대사 틀은 원문 폭으로 고정 — 말줄임·줄표를 줄여 끝 글자와 커서가 틀 안에 들어오게 한다
+    for a, b in (('―――', '――'), ('――', '―'), ('……', '…')):
+        while px_width(l) > limit and a in l:
+            l = l.replace(a, b, 1)
+    return l
+
+
 def prepare(pid, msgs, stats):
     ms = parse(open(os.path.join(FILES, pid), 'rb').read())
     out = []
     for (h, lines), m in zip(ms, msgs):
         limit = max(L[0][2] for L in lines) if lines else 13 * 16
         limit = max(limit, 13)
-        if h[1] == 15 and len(lines) <= 2:
-            limit = max(limit, 280)
+        tight = h[1] == 15 and len(lines) <= 2
         nl = []
         for l in m:
             l = norm_line(l)
+            if tight:
+                l = shrink(l, limit)
             w = wrap(l, limit)
             if len(w) > 1:
                 stats['wrapped'] += 1
             nl += w
         if not nl:
             nl = ['']
+        if len(nl) == len(lines):
+            # 모드 256/257 줄은 다음 줄과 같은 행에 이어 붙는다 — 띄어쓰기를 넣어 단어가 붙지 않게
+            for j in range(len(nl) - 1):
+                if lines[j][0][1] in (256, 257) and nl[j] and not nl[j].endswith(' '):
+                    nl[j] += ' '
+        if tight and len(nl) > len(lines):
+            stats.setdefault('tight', []).append((pid, len(out), ' / '.join(nl)))
         if len(nl) > len(lines) + 1:
             stats['grew'].append((pid, len(lines), len(nl)))
         out.append(nl)
@@ -147,6 +168,7 @@ def main():
         EXTRA.update(menuimg.patches())
         import names
         EXTRA[(20, 9)] = names.font_patch(open(os.path.join(FILES, 'g20/009.bin'), 'rb').read())
+        EXTRA.update(names.label_patches(FILES))
         EXTRA[(20, 11)] = names.font_patch(open(os.path.join(FILES, 'g20/011.bin'), 'rb').read(), bg=7, ink=1, sh=6)
         import dotfont
         EXTRA.update(dotfont.patches())
@@ -234,6 +256,7 @@ def main():
         import movies_ko
         movies_ko.apply(a.out)
     print('wrapped lines:', stats['wrapped'], 'pages:', stats['pages'])
+    print('tight:', stats.get('tight', []))
     print('grew>1 line:', len(stats['grew']), stats['grew'][:10])
     print('glyph overflow:', stats['over'])
     print('missing chars:', MISSING)

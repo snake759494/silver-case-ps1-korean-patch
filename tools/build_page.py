@@ -73,7 +73,7 @@ def build(orig_script,orig_tim,ko_msgs,flags=None):
         pitch=26;pos=[];x=0;y=0
         for c in chars:
             w=glyph_w(c)
-            if x+w>256: x=0;y+=pitch
+            if x+w>253: x=0;y+=pitch  # 원문처럼 오른쪽 끝 3px은 비움 — 256에 닿는 글자는 게임에서 깨짐
             pos.append((x,y,w));x+=w
         assert y+30<=252,('page overflow',len(chars))
         for c in chars:
@@ -145,11 +145,17 @@ def build(orig_script,orig_tim,ko_msgs,flags=None):
         return row[f[0]*2:f[0]*2+32]
     import collections
     cand=[tuple(g[4:]) for g in og]
+    def mono(row):
+        # 0번(흰색)→14번(검정)으로 밝기가 줄어드는 계조 팔레트인지 (글리프를 그 순서로 그리므로)
+        v=np.frombuffer(row,np.uint16)[:15].astype(int)
+        lum=(v&31)+((v>>5)&31)+((v>>10)&31)
+        return lum[0]>lum[14] and all(lum[i]>=lum[i+1] for i in range(14))
     pc=collections.Counter(pal(f) for f in cand if pal(f))
-    std=pc.most_common(1)[0][0] if pc else None
+    good_pc=collections.Counter({k:v for k,v in pc.items() if mono(k)})
+    std=(good_pc or pc).most_common(1)[0][0] if pc else None
     good=[f for f in cand if pal(f)==std] or [(0,-2,16,1)]
     og=[(0,0,0,0)+f for f in good]
     def fl(f): return (f[0],f[1]-(256-H),f[2],f[3])
-    gt=b''.join(struct.pack('<BBBBbbBB',x,y,w,30,*fl(og[i%len(og)][4:] if flags is None else flags)) for i,(x,y,w) in enumerate(pos))
+    gt=b''.join(struct.pack('<BBBBbbBB',x,y,w,pitch,*fl(og[i%len(og)][4:] if flags is None else flags)) for i,(x,y,w) in enumerate(pos))
     script=struct.pack('<I',toff)+body[4:]+gt
     return script,tim,len(chars)

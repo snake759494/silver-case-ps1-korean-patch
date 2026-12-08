@@ -53,8 +53,15 @@ for f in ('g21/003.bin', 'g21/004.bin', 'g21/005.bin'):
 
 
 # ---- Dream-land puzzle panel titles (g19/054-057) ----
-for f, txt in (('g19/054.bin', '눈을'), ('g19/055.bin', '뜨세요'), ('g19/056.bin', '어이어이어이어이'), ('g19/057.bin', '벌써 끝이야')):
-    edit(f, 0)((lambda txt: lambda t: rep(t, (2, 16, 130, 50), txt, 'NH', thr=200, squeeze=0.6, align='l'))(txt))
+# 판넬 문구는 반각 가타카나의 문자 코드(16진)가 비밀번호이므로 원문 가타카나를 아래에 작게 병기한다
+def _panel(t, txt, kana):
+    bb, col = rep(t, (2, 16, 130, 50), '', 'NH', thr=200)
+    mid = bb[1] + (bb[3] - bb[1]) * 3 // 5
+    t.text((bb[0], bb[1], bb[2], mid), txt, 'NH', col, squeeze=0.6, align='l')
+    t.text((bb[0], mid + 2, bb[2], bb[3] + 1), kana, 'SHB', col, squeeze=0.6, align='l')
+for f, txt, kana in (('g19/054.bin', '눈을', 'メヲ'), ('g19/055.bin', '뜨세요', 'サマシテクダサイ'),
+                     ('g19/056.bin', '어이어이어이어이', 'オイオイオイオイ'), ('g19/057.bin', '벌써 끝이야', 'モウオワリカヨ')):
+    edit(f, 0)((lambda txt, kana: lambda t: _panel(t, txt, kana))(txt, kana))
 
 
 @edit('g19/064.bin', 0)
@@ -80,7 +87,7 @@ edit('g05/247.bin', 0x13054)(lambda t: rep(t, (0, 0, 48, 24), '죽인다', 'NE',
 # ---- red character posters with vertical brush names (g02/386) ----
 POST = {0x1c: ((0, 200, 22, 384), '코토부키 신지'), 0x7a3c: ((52, 0, 80, 205), '쿠사비 테츠고로'),
         0xf45c: ((0, 70, 30, 305), '코다이 스미오'), 0x16e7c: ((64, 70, 80, 384), '나카테가와 모리치카'),
-        0x1e89c: ((0, 70, 22, 330), '하치스카 치즈루'), 0x262bc: ((58, 0, 80, 245), '모리카와 세이시')}
+        0x1e89c: ((0, 70, 22, 330), '하치스카 치즈루'), 0x262bc: ((58, 0, 80, 245), '모리카와 키요시')}
 
 
 def _redink(t, r):
