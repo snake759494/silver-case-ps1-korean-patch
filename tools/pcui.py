@@ -19,7 +19,7 @@ def patch(b):
         o,pp,W,h,pal,n=T[i];n=n.copy()
         L=lum(pal);rows=n[36:62]
         bgi=int(np.bincount(n[38:62,4:28].ravel()).argmax());ink=int(np.argmin(np.where(pal==0,9999,L)))
-        n[36:62,3:29]=bgi
+        n[33:62,3:29]=bgi  # 33행부터: 한자 윗부분이 34~35행에 있음
         a=mask(W,h,ch,F('NanumSquareNeo-eHv.ttf',22),16,49)
         n[a]=ink;put(i,n)
     # banners

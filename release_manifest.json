@@ -1,14 +1,14 @@
 {
-  "version": "v1.2",
+  "version": "v1.3",
   "game": "Silver Jiken - The Silver (Japan) SLPS-02320",
   "patches": [
     {
-      "xdelta": "SilverJiken_KO_v1.2.xdelta",
+      "xdelta": "SilverJiken_KO_v1.3.xdelta",
       "xdelta_hash": {
-        "size": 45065263,
-        "md5": "779f7d7665e4f88a52122524985af43b",
-        "sha1": "28f9bd6143d883e863ab5a030ee9e9f1f6690c7e",
-        "sha256": "291ab74978ac17bf9420d15c4c867b7bf35995b4fbb3453451e1beb69651c750"
+        "size": 71882481,
+        "md5": "ba2ea90d23e6ff425e6e9f90418d568e",
+        "sha1": "2a0a838054acb50c858caec7f50ece6b2a48f0d3",
+        "sha256": "b7cfcf554cd897dcf87807aacd000c6d0fa6e55b2e2ca1b30ec485e467bba2a8"
       },
       "source": {
         "size": 746409552,
@@ -18,9 +18,9 @@
       },
       "result": {
         "size": 746409552,
-        "md5": "1220639eec0cc26617032692674709d6",
-        "sha1": "6020dbbde71c7b565e967ac76e41895316463ee9",
-        "sha256": "2adb4bad2244ed7edd89635d1608ac18f90eeee573364683e73c2421b3b85b7d"
+        "md5": "d9b8d49de432280434284f2f07dfe0f2",
+        "sha1": "d4927a7942429b2974eae30d9aff45efc1845e70",
+        "sha256": "a08e8e5f52312eb18ca3d0d76751f75f6cbab8f5b0db3086b4090951c79c3d0c"
       }
     }
   ]

@@ -52,7 +52,25 @@ def tokens(s):
             j=s.index('}',i);out.append(0x8000+int(s[i+2:j]));i=j+1
         else: out.append(s[i]);i+=1
     return out
-def build(orig_script,orig_tim,ko_msgs,flags=None):
+def page_lines(modes):
+    """화면을 지우는 줄(하위 바이트 3) 사이의 최대 행 수"""
+    best=cur=1
+    for k,m in enumerate(modes[:-1]):
+        if m&255==3: cur=1
+        elif m&255 not in (0,1): cur+=1
+        best=max(best,cur)
+    return best
+def remap(pix,H,rows):
+    """글자가 몇 개뿐인 쪽은 팔레트가 밝기순이 아니다. 원하는 밝기에 가장 가까운 팔레트 번호로 바꾼다."""
+    v=np.frombuffer(rows,np.uint16)[:15].astype(int)
+    lum=((v&31)+((v>>5)&31)+((v>>10)&31)).astype(float)
+    bg=int(lum.argmin())
+    lut=np.arange(16,dtype=np.uint8)
+    for k in range(15):
+        a=1-k/14; want=lum[bg]+(lum.max()-lum[bg])*a
+        lut[k]=bg if k==14 else int(np.abs(lum-want).argmin())
+    pix[:H-4]=lut[pix[:H-4]]
+def build(orig_script,orig_tim,ko_msgs,flags=None,srcs=None):
     ms=parse(orig_script)
     assert len(ms)==len(ko_msgs),(len(ms),len(ko_msgs))
     # glyph set
@@ -97,19 +115,21 @@ def build(orig_script,orig_tim,ko_msgs,flags=None):
         # overlapped cells (pitch 26): keep darker? only write ink rows
         hh=min(30,H-y)
         pix[y:y+hh,x:x+w]=idx[:hh]
-    packed=(pix[:,0::2]&15)|((pix[:,1::2]&15)<<4)
-    pb=packed.astype(np.uint8).tobytes()
-    tim=orig_tim[:8]+clutblk+struct.pack('<IHHHH',12+len(pb),tx,ty,tw,H)+pb
     # script
     msgs_b=[]
-    for (hdr,lines),km in zip(ms,ko_msgs):
+    for mi,((hdr,lines),km) in enumerate(zip(ms,ko_msgs)):
         nl0,unk,w0,h0=hdr
-        lb=[]
+        lb=[];usedm=[]
         widths=[]
         for li,ltxt in enumerate(km):
             src=lines[-1] if li==len(km)-1 else (lines[min(li,len(lines)-2)] if len(lines)>1 else lines[0])
+            vi=min(li,len(lines)-1); newmode=None
+            if srcs is not None:
+                vi,newmode=srcs[mi][li]; src=lines[vi]
             (lx,mode,lw,lh,b1,b2),recs=src
-            vals=[r[2] for r in lines[min(li,len(lines)-1)][1]] or [(1031,)]
+            if newmode is not None: mode=newmode
+            usedm.append(mode)
+            vals=[r[2] for r in lines[vi][1]] or [(1031,)]
             toks=tokens(ltxt)
             recb=[];width=0
             for k,t in enumerate(toks):
@@ -125,7 +145,8 @@ def build(orig_script,orig_tim,ko_msgs,flags=None):
             for r in recb: offs.append(off);off+=len(r)
             lb.append(hdrb+struct.pack('<%dI'%cnt,*offs)+b''.join(recb))
         nl=len(km)
-        h=h0 if nl==nl0 else max(30,round(h0*nl/nl0/30)*30)
+        pn,p0=page_lines(usedm),page_lines([L[0][1] for L in lines])
+        h=h0 if nl==nl0 or pn==p0 else max(30,round(h0*pn/p0/30)*30)
         head=struct.pack('<HHHH',nl,unk,max(widths) if widths else w0,h)
         off=8+4*nl;offs=[]
         for b in lb: offs.append(off);off+=len(b)
@@ -154,6 +175,11 @@ def build(orig_script,orig_tim,ko_msgs,flags=None):
     good_pc=collections.Counter({k:v for k,v in pc.items() if mono(k)})
     std=(good_pc or pc).most_common(1)[0][0] if pc else None
     good=[f for f in cand if pal(f)==std] or [(0,-2,16,1)]
+    if std is not None and not mono(std):
+        remap(pix,H,std)
+    packed=(pix[:,0::2]&15)|((pix[:,1::2]&15)<<4)
+    pb=packed.astype(np.uint8).tobytes()
+    tim=orig_tim[:8]+clutblk+struct.pack('<IHHHH',12+len(pb),tx,ty,tw,H)+pb
     og=[(0,0,0,0)+f for f in good]
     def fl(f): return (f[0],f[1]-(256-H),f[2],f[3])
     gt=b''.join(struct.pack('<BBBBbbBB',x,y,w,pitch,*fl(og[i%len(og)][4:] if flags is None else flags)) for i,(x,y,w) in enumerate(pos))

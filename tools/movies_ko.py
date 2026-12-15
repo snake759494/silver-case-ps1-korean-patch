@@ -132,70 +132,85 @@ def wrap(text, fn, size, maxw):
     return lines
 
 
-def sub_events(k, ybase, fn, size, lh, maxw, top=False):
-    v = MOV[k]; W = v['w']; ev = []
-    for a, b, t in SUB[k]:
-        ls = wrap(t, fn, size, maxw)
-        if top:
-            ys = [ybase + i * lh for i in range(len(ls))]
-        else:
-            ys = [ybase - (len(ls) - 1 - i) * lh for i in range(len(ls))]
-        ev.append(dict(f0=int(a * FPS[k]), f1=int(b * FPS[k]) + 2,
-                       items=[(l, W // 2, y, size, fn) for l, y in zip(ls, ys)]))
+def band_events(subs, fps, W, y_edge, lh, fn, size, maxw, top=False, vs=1, cx=None, lines=2, narrow=()):
+    """불투명한 검은 띠 위의 자막. 띠를 16px 매크로블록 경계에 맞춰 매 프레임 같은 값이 되게 한다(떨림 방지).
+    두 줄을 넘으면 길이에 비례해 시간을 나눈다. narrow 구간(오른쪽 세로 질문이 뜨는 때)에는 폭을 줄인다."""
+    ev = []
+    for a, b, t in subs:
+        f0, f1 = int(a * fps), int(b * fps)
+        nar = any(f0 < n1 and n0 < f1 for n0, n1 in narrow)
+        mw = 240 if nar else maxw; c = 124 if nar else (cx or W // 2)
+        ls = wrap(t, fn, size, mw)
+        chunks = [ls[k:k + lines] for k in range(0, len(ls), lines)]
+        tot = sum(len(''.join(x)) for x in chunks); f = f0
+        for q, ck in enumerate(chunks):
+            g = f1 if q == len(chunks) - 1 else f + round((f1 - f0) * len(''.join(ck)) / tot)
+            h = lh * len(ck)
+            hb = -(-h // 16) * 16
+            y0 = y_edge if top else y_edge - hb
+            pad = (hb - h) // 2
+            ev.append(dict(f0=f, f1=g, box=(0, y0, W, y0 + hb), vs=vs,
+                           items=[(l, c, y0 + pad + lh * i + lh // 2, size, fn) for i, l in enumerate(ck)]))
+            f = g
     return ev
 
 
 def events():
     E = {}
-    # 26 BAIAN (160x176) — bottom subtitle, pixel font
-    E[26] = sub_events(26, 164, SMALL, 12, 13, 150)
-    # 27 JISATU (160x240): replace red caption, replace profile name, subtitles at top
-    ev = sub_events(27, 12, SMALL, 12, 13, 152, top=True)
+    # 26·27·8은 160px 폭에 세로 두 배 해상도로 나오므로 vs=2
+    E[26] = band_events(SUB[26], 30, 160, 176, 24, SMALL, 12, 156, vs=2)
+    ev = band_events(SUB[27], 30, 160, 0, 24, SMALL, 12, 156, top=True, vs=2)
     for r in ((0, 67), (251, 770)):
-        ev.append(dict(f0=r[0], f1=r[1], box=(52, 174, 160, 230), boxcolor=(0, 0, 0), boxalpha=0.55,
-                       items=[('인기 아이돌 자살?', 106, 188, 12, SMALL), ('바이안 사야카,', 106, 203, 12, SMALL),
-                              ('의문의 죽음', 106, 218, 12, SMALL)],
-                       color=(255, 70, 70), outline=(255, 255, 255)))
-    ev.append(dict(f0=67, f1=251, box=(30, 200, 130, 226), boxcolor=(16, 24, 72),
-                   items=[('바이안 사야카 (18)', 80, 213, 12, SMALL)], color=(235, 235, 235)))
+        ev.append(dict(f0=r[0], f1=r[1], box=(0, 176, 160, 224), vs=2,
+                       items=[('인기 아이돌 자살?', 80, 188, 12, SMALL), ('바이안 사야카 의문의 죽음', 80, 212, 12, SMALL)],
+                       color=(255, 96, 96)))
+    ev.append(dict(f0=67, f1=251, box=(16, 192, 144, 224), boxcolor=(16, 24, 72), vs=2,
+                   items=[('바이안 사야카 (18)', 80, 208, 12, SMALL)], color=(235, 235, 235), outline=(16, 24, 72)))
     E[27] = ev
     # 56 HOUDOU (320x176)
-    ev = sub_events(56, 166, SUBF, 12, 14, 300)
-    ev.append(dict(f0=29, f1=81, items=[('보도', 160, 150, 16, SUBF)]))
-    ev.append(dict(f0=195, f1=267, box=(196, 128, 320, 176), boxcolor=(0, 0, 0), boxalpha=0.9,
-                   items=[('내레이터', 258, 136, 11, SMALL), ('토야 코지', 258, 150, 11, SMALL)]))
-    ev.append(dict(f0=466, f1=517, items=[('우에하라 카무이', 160, 150, 16, SUBF)]))
-    ev.append(dict(f0=924, f1=994, box=(0, 70, 320, 110), boxcolor=(0, 0, 0),
-                   items=[('우에하라 카무이를 어떻게 생각하세요?', 160, 89, 13, SUBF)]))
-    E[56] = ev[-4:] + ev[:-4]
-    ev2 = []
-    for a, b, t in SUB2:
-        ls = wrap(t, SUBF, 12, 240)
-        ev2.append(dict(f0=int(a * 15), f1=int(b * 15) + 2, items=[(l, 130, 166 - (len(ls) - 1 - i) * 14, 12, SUBF) for i, l in enumerate(ls)]))
+    ev = [dict(f0=29, f1=81, items=[('보도', 160, 150, 16, SUBF)]),
+          dict(f0=195, f1=267, box=(192, 112, 320, 176), items=[('내레이터', 256, 124, 13, SUBF), ('토야 코지', 256, 144, 13, SUBF)]),
+          dict(f0=466, f1=517, items=[('우에하라 카무이', 160, 148, 16, SUBF)]),
+          dict(f0=924, f1=994, box=(0, 64, 320, 112), items=[('우에하라 카무이를 어떻게 생각하세요?', 160, 88, 15, SUBF)])]
+    E[56] = ev + band_events(SUB[56], 15, 320, 176, 16, SUBF, 13, 312)
+    ev2 = band_events(SUB2, 15, 320, 176, 16, SUBF, 13, 312, narrow=[q[:2] for q in Q2])
     for f0, f1, t in Q2:
-        n = -(-len(t) // 12); L = -(-len(t) // n)
+        n = -(-len(t) // 11); L = -(-len(t) // n)
         cols = [t[i:i + L] for i in range(0, len(t), L)]
         items = []
         for ci, col in enumerate(cols):
-            x = 288 - ci * 16; y = 8
+            x = 287 - ci * 17; y = 8
             for chh in col:
-                if chh == ' ': y += 5; continue
-                items.append((chh, x, y + 6, 12, SUBF)); y += 13
-        ev2.append(dict(f0=f0, f1=f1, box=(250, 0, 304, 176), boxcolor=(0, 0, 0), boxalpha=0.92, items=items))
+                if chh == ' ': y += 6; continue
+                items.append((chh, x, y + 7, 13, SUBF)); y += 14
+        ev2.append(dict(f0=f0, f1=f1, box=(240 if n > 2 else 256, 0, 304, 176), items=items))
     E['56b'] = ev2
-    # 8 MOON01 chapter title "ルナティックス"
-    E[8] = [dict(f0=150, f1=275, items=[('루나틱스', 50, 98, 12, SMALL)], color=(200, 200, 200))]
+    # 8 MOON01 제목 「ルナティックス」
+    E[8] = [dict(f0=150, f1=275, items=[('루나틱스', 50, 106, 12, SMALL)], color=(200, 200, 200), vs=2)]
+    # 41 PARADE 제목 「パレード」 — 움직이는 창 위의 글자라 원문은 두고 아래에 붙인다
+    E[41] = [dict(f0=1270, f1=1404, items=[('퍼레이드', 160, 158, 17, SUBF)],
+                  fade=lambda f: min(1.0, (f - 1262) / 24, max(0.0, (1404 - f) / 34)))]
+    # 49 「カコヲ コロス」 — 깜박이는 세로 글자 오른쪽에 세로로 붙인다
+    E[49] = [dict(f0=1832, f1=1944, items=[(c, 304, y, 17, SUBF) for c, y in zip('과거를죽여라', (20, 41, 62, 94, 115, 136))])]
     return E
 
 
 def apply(binp, log=print, only=None):
-    for k, evs in events().items():
-        if only and k not in only: continue
+    from multiprocessing import Pool
+    ks = [k for k in events() if not only or k in only]
+    with Pool(min(len(ks), 8)) as p:
+        for k, d, o in p.imap_unordered(_one, [(binp, k) for k in ks]):
+            log('movie %s: %d frames patched, %d over budget' % (k, d, o))
+
+
+def _one(a):
+    binp, k = a; evs = events()[k]
+    if 1:
         ch = {'56b': 1, 56: 0}.get(k, 1)
         v = MOV[56 if k == '56b' else k]
         # subtitles from subsequent events must not overlap: sort by f0 (non-overlapping by construction)
         d, o = M.process(binp, v['start'], v['end'] - v['start'] + 1, v['w'], v['h'], evs, ch=ch)
-        log('movie %s: %d frames patched, %d over budget' % (k, d, o))
+        return k, d, o
 
 
 if __name__ == '__main__':

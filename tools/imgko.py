@@ -211,6 +211,7 @@ class Tim:
             d = ((c[:, None, :] - prgb[None, :, :]) ** 2).sum(-1).astype(float)
             d[:, ~usable] = 1e9
             idx[ys, xs] = d.argmin(1)
+        if getattr(s, 'force', None) is not None: idx = s.force.astype(np.uint8)   # 팔레트 번호를 직접 지정한 그림
         if s.bpp == 1:
             b[s.pp:s.pp + idx.size] = idx.astype(np.uint8).tobytes()
         else:

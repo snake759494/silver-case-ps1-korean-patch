@@ -40,8 +40,11 @@ def font(name, size):
     return ImageFont.truetype(os.path.join(ROOT, name), size)
 
 
-def text_mask(W, H, items):
+def text_mask(W, H, items, vs=1):
     """items: list of (text, x_center, y_center, size, fontname). Returns fill, outline masks."""
+    if vs != 1:     # 화면에서 세로가 절반으로 눌리는 영상: 절반 높이로 그려 세로로 늘린다
+        a, b = text_mask(W, H // vs, [(t, x, y // vs, s, f) for t, x, y, s, f in items])
+        return np.repeat(a, vs, 0), np.repeat(b, vs, 0)
     fill = Image.new('L', (W, H), 0); out = Image.new('L', (W, H), 0)
     df = ImageDraw.Draw(fill); do = ImageDraw.Draw(out)
     for t, cx, cy, sz, fn in items:
@@ -59,7 +62,7 @@ def process(binp, lba, nsec, w, h, events, log=print, ch=0):
     CH[0] = ch
     """events: list of dict(f0,f1, items=[...], box=(x0,y0,x1,y1) or None, boxcolor)"""
     mbw, mbh = (w + 15) // 16, (h + 15) // 16; nmb = mbw * mbh
-    fh = open(binp, 'r+b')
+    fh = open(binp, 'r+b', buffering=0)
     frames = list(frame_sectors(fh, lba, nsec))
     cache = {}
     done = 0; over = 0
@@ -78,10 +81,11 @@ def process(binp, lba, nsec, w, h, events, log=print, ch=0):
                 touched[y0 // 16:(y1 - 1) // 16 + 1, x0 // 16:(x1 - 1) // 16 + 1] = True
             key = id(e)
             if key not in cache:
-                cache[key] = text_mask(mbw * 16, mbh * 16, e['items'])
+                cache[key] = text_mask(mbw * 16, mbh * 16, e['items'], e.get('vs', 1))
             fill, outl = cache[key]
             img = img * (1 - outl[..., None]) + np.array(e.get('outline', (0, 0, 0)), float) * outl[..., None]
-            img = img * (1 - fill[..., None]) + np.array(e.get('color', (255, 255, 255)), float) * fill[..., None]
+            lv = e['fade'](fi) if 'fade' in e else 1.0
+            img = img * (1 - fill[..., None] * lv) + np.array(e.get('color', (255, 255, 255)), float) * fill[..., None] * lv
             ys, xs = np.where(outl > 0)
             if len(ys):
                 touched[ys.min() // 16:ys.max() // 16 + 1, xs.min() // 16:xs.max() // 16 + 1] = True
@@ -89,8 +93,9 @@ def process(binp, lba, nsec, w, h, events, log=print, ch=0):
         tmbs = [(my, mx) for my in range(mbh) for mx in range(mbw) if touched[my, mx]]
         budget = len(secs) * PAY
         nb = None
-        for (tc, td, kl) in ((64, 0, (999,)), (64, 1, (999,)), (32, 1, (999,)), (20, 1, (999, 40)), (14, 2, (999, 40, 30)),
-                             (10, 2, (999, 40, 30, 24, 20)), (8, 3, (999, 30, 20, 16, 13, 10)), (6, 3, (16, 10, 8, 6, 4, 2, 0))):
+        # 글자 문턱 T는 양자화 값과 곱한 실제 크기 기준이라 프레임마다 글자 화질이 같다. 모자라면 배경부터 줄인다.
+        for (T, kl) in ((3, (999, 45, 36, 28, 22, 18)), (5, (24, 18, 14, 11)), (8, (14, 11, 9, 7, 5)), (12, (7, 5, 3)), (20, (4, 2, 0))):
+            td, tc = T // max(1, q), 64
             base = list(bl); tset = set()
             for my, mx in tmbs:
                 i = (mx * mbh + my) * 6; tset.update(range(i, i + 6))

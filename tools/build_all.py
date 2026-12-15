@@ -90,35 +90,45 @@ def shrink(l, limit):
     return l
 
 
+WIDE = {('g04/058.bin', 7): 6}      # 띄어쓰기 한 칸만큼 넘겨도 되는 줄
+
+
 def prepare(pid, msgs, stats):
+    """번역 줄을 틀 폭에 맞춰 나눈다. 각 줄이 원문의 몇째 줄에서 왔는지와 줄 끝 동작(모드)을 함께 돌려준다.
+    모드 하위 바이트: 1=다음 조각이 같은 행에 이어짐, 3=버튼을 기다린 뒤 화면을 지움, 4·5=줄바꿈."""
     ms = parse(open(os.path.join(FILES, pid), 'rb').read())
-    out = []
-    for (h, lines), m in zip(ms, msgs):
+    out = []; srcs = []
+    for mi, ((h, lines), m) in enumerate(zip(ms, msgs)):
         limit = max(L[0][2] for L in lines) if lines else 13 * 16
-        limit = max(limit, 13)
+        limit = max(limit, 13) + WIDE.get((pid, mi), 0)
         tight = h[1] == 15 and len(lines) <= 2
-        nl = []
-        for l in m:
+        modes = [L[0][1] for L in lines]
+        if len(m) != len(lines) and any(x & 255 == 3 for x in modes[:-1]):
+            stats.setdefault('modelines', []).append((pid, mi, len(lines), len(m)))
+        nl = []; sr = []
+        for j, l in enumerate(m):
+            si = j if len(m) == len(lines) else (len(lines) - 1 if j == len(m) - 1 else min(j, max(0, len(lines) - 2)))
+            md = modes[si] if modes else 261
             l = norm_line(l)
-            if tight:
-                l = shrink(l, limit)
-            w = wrap(l, limit)
+            inline = j < len(m) - 1 and md & 255 in (0, 1)
+            short = shrink(l, limit)
+            if tight or px_width(short) <= limit:
+                l = short
+            w = [l] if inline else wrap(l, limit)
             if len(w) > 1:
                 stats['wrapped'] += 1
+            if inline and l and not l.endswith(' '):
+                w[0] += ' '           # 같은 행에 이어지는 조각 — 단어가 붙지 않게
             nl += w
+            sr += [(si, (md & 0xff00) | 4)] * (len(w) - 1) + [(si, md)]
         if not nl:
-            nl = ['']
-        if len(nl) == len(lines):
-            # 모드 256/257 줄은 다음 줄과 같은 행에 이어 붙는다 — 띄어쓰기를 넣어 단어가 붙지 않게
-            for j in range(len(nl) - 1):
-                if lines[j][0][1] in (256, 257) and nl[j] and not nl[j].endswith(' '):
-                    nl[j] += ' '
+            nl = ['']; sr = [(len(lines) - 1, None)]
         if tight and len(nl) > len(lines):
             stats.setdefault('tight', []).append((pid, len(out), ' / '.join(nl)))
         if len(nl) > len(lines) + 1:
             stats['grew'].append((pid, len(lines), len(nl)))
-        out.append(nl)
-    return out
+        out.append(nl); srcs.append(sr)
+    return out, srcs
 
 
 CAPS = json.load(open(os.path.join(ROOT, 'work', 'tr', 'captions.json'), encoding='utf8'))
@@ -157,8 +167,7 @@ def main():
     r = Raw(a.out)
     bygroup = {}
     import namefont
-    EXTRA = {(13, 4): namefont.patch(open(os.path.join(FILES, 'g13/004.bin'), 'rb').read()),
-             (19, 6): namefont.patch(bytes(8) + open(os.path.join(FILES, 'g19/006.bin'), 'rb').read())[8:]}
+    EXTRA = {(13, 4): namefont.patch(open(os.path.join(FILES, 'g13/004.bin'), 'rb').read())}
     try:
         import chaplabel
         EXTRA.update(chaplabel.patches())
@@ -178,7 +187,8 @@ def main():
         EXTRA.update(titlelogo.patches())
         import hwtext
         EXTRA[(0, 1)] = names.width_patch(hwtext.patch_g00_001(open(os.path.join(FILES, 'g00/001.bin'), 'rb').read())[0])
-        EXTRA[(0, 23)] = hwtext.patch_g00_023(open(os.path.join(FILES, 'g00/023.bin'), 'rb').read())
+        import band
+        EXTRA.update(band.patches())
         import disclaimer
         EXTRA[(21, 19)] = disclaimer.patch(open(os.path.join(FILES, 'g21/019.bin'), 'rb').read())
         import imgko
@@ -202,11 +212,11 @@ def main():
             pid = 'g%02d/%03d.bin' % (g, i)
             s = open(os.path.join(FILES, pid), 'rb').read()
             t = open(os.path.join(FILES, 'g%02d/%03d.bin' % (g, i + 1)), 'rb').read()
-            msgs = prepare(pid, tr[pid], stats)
+            msgs, srcs = prepare(pid, tr[pid], stats)
             if len(msgs) != len(parse(s)):
                 print('MSGCOUNT MISMATCH', pid); continue
             try:
-                ns, nt, n = build(s, t, msgs)
+                ns, nt, n = build(s, t, msgs, srcs=srcs)
             except AssertionError as ex:
                 stats['over'].append((pid, str(ex))); continue
             data[i] = ns; data[i + 1] = nt; stats['pages'] += 1
@@ -256,6 +266,7 @@ def main():
         import movies_ko
         movies_ko.apply(a.out)
     print('wrapped lines:', stats['wrapped'], 'pages:', stats['pages'])
+    print('modelines:', stats.get('modelines', []))
     print('tight:', stats.get('tight', []))
     print('grew>1 line:', len(stats['grew']), stats['grew'][:10])
     print('glyph overflow:', stats['over'])

@@ -77,32 +77,55 @@ for o in (0x14, 0xa34, 0x1454, 0x1e74):
 
 # ---- magazine model toggle (g05/301) ----
 for o in (0xc, 0xebc):
-    edit('g05/301.bin', o)(lambda t: rep(t, (8, 10, 98, 46), '더 바이안 사야카', 'NB', thr=200, bg=(0, 0, 0), erase=(0, 0, 0), squeeze=0.45))
+    edit('g05/301.bin', o)(lambda t: rep(t, (5, 10, 98, 46), '더 바이안 사야카', 'NB', thr=200, bg=(0, 0, 0), erase=(0, 0, 0), squeeze=0.45))
 
 
 # ---- 殺す (g05/247 small) ----
-edit('g05/247.bin', 0x13054)(lambda t: rep(t, (0, 0, 48, 24), '죽인다', 'NE', thr=60, squeeze=0.6))
+@edit('g05/247.bin', 0x13054)
+def _kill(t):
+    """검색창 글자: 15번=투명, 0~14번=잉크→흰색 계조. 투명 바탕 위에 잉크와 계조만 놓는다."""
+    from PIL import Image, ImageDraw
+    from imgko import _font
+    S = 8; W, H = 14, 20
+    out = np.full((t.h, t.W), 15, np.uint8)
+    for i, ch in enumerate('죽인다'):
+        im = Image.new('L', (400, 400), 0); d = ImageDraw.Draw(im)
+        d.text((200, 200), ch, font=_font('NB', 22 * S), fill=255, anchor='mm')
+        im = im.crop((200 - 11 * S, 200 - 11 * S, 200 + 11 * S, 200 + 11 * S)).resize((W, H), Image.LANCZOS)
+        a = np.clip(np.asarray(im, float) / 255 * 1.35, 0, 1)
+        k = np.where(a > 0.12, np.round((1 - a) * 13).astype(int) + 1, 15)
+        out[2:2 + H, 2 + i * 15:2 + i * 15 + W] = k
+    t.force = out
 
 
 # ---- red character posters with vertical brush names (g02/386) ----
-POST = {0x1c: ((0, 200, 22, 384), '코토부키 신지'), 0x7a3c: ((52, 0, 80, 205), '쿠사비 테츠고로'),
-        0xf45c: ((0, 70, 30, 305), '코다이 스미오'), 0x16e7c: ((64, 70, 80, 384), '나카테가와 모리치카'),
-        0x1e89c: ((0, 70, 22, 330), '하치스카 치즈루'), 0x262bc: ((58, 0, 80, 245), '모리카와 키요시')}
-
-
-def _redink(t, r):
-    x0, y0, x1, y1 = r; a = t.orig[y0:y1, x0:x1].astype(int)
-    m = (a[..., 2] > 30) & (a[..., 2] > a[..., 1] + 25) & (a[..., 0] < 215)
-    full = np.zeros(t.rgb.shape[:2], bool); full[y0:y1, x0:x1] = m; return full
+POST = {0x1c: ((0, 200, 22, 384), '코토부키 신지'), 0x7a3c: ((66, 0, 80, 225), '쿠사비 테츠고로'),
+        0xf45c: ((0, 70, 30, 305), '코다이 스미오'), 0x16e7c: ((68, 70, 80, 384), '나카테가와 모리치카'),
+        0x1e89c: ((0, 56, 22, 330), '하치스카 치즈루'), 0x262bc: ((65, 0, 80, 245), '모리카와 키요시')}
 
 
 def _poster(r, txt):
+    """빨간 바탕은 단색이므로 칸 안의 붉은 픽셀(먹글씨와 번진 가장자리)을 모두 바탕색으로 되돌린 뒤 새로 쓴다."""
     def fn(t):
-        m = _redink(t, r); bb = t.bbox(m)
-        col = tuple(np.median(t.orig[m], axis=0) * 0.8)
-        t.inpaint(m, grow=1)
-        cx = (bb[0] + bb[2]) / 2; w = 19
-        t.vtext((int(cx - w / 2), bb[1], int(cx + w / 2), bb[3]), txt, 'SHM', col, gap=0.05)
+        from scipy.ndimage import binary_dilation, binary_erosion, label
+        x0, y0, x1, y1 = r; a = t.orig.astype(int)
+        bg = np.median(t.orig[(a[..., 0] > 230) & (a[..., 1] < 20)], axis=0)
+        red = (a[..., 0] > a[..., 1] * 2 + 12) & (a[..., 0] > a[..., 2] * 1.6 + 12)
+        box = np.zeros(red.shape, bool); box[y0:y1, x0:x1] = True
+        ink = red & (np.abs(a - bg).sum(-1) > 7) & box
+        dark = ~red & box                                     # 글씨 속 검은 점(작은 덩어리)도 글씨로 본다
+        lab, n = label(dark)
+        for k in range(1, n + 1):
+            if (lab == k).sum() < 60: ink |= lab == k
+        bb = t.bbox(ink & (np.abs(a - bg).sum(-1) > 80))
+        t.rgb[ink] = bg
+        if x0 == 0: t.rgb[y0:y1, x0:x1] = bg                  # 왼쪽 칸에는 인물이 없다
+        n = len(txt); step = (bb[3] - bb[1]) / n; w = 15 if x1 - x0 > 12 else 11; h = min(step * 0.9, 30)
+        cx = w / 2 + 2 if x0 == 0 else t.W - w / 2 - 1        # 인물과 겹치지 않게 바깥쪽에 붙인다
+        for i, ch in enumerate(txt):
+            if ch == ' ': continue
+            cy = bb[1] + step * (i + 0.5)
+            t.text((int(cx - w / 2), int(cy - h / 2), int(cx - w / 2) + w, int(cy + h / 2)), ch, 'NB', (64, 0, 8), squeeze=0.35, ref=ch)
     return fn
 
 
@@ -125,7 +148,13 @@ def _bright_blob(t, r, lum=200, it=1):
     full = np.zeros(t.rgb.shape[:2], bool); full[y0:y1, x0:x1] = m; return full
 
 
-edit('g02/318.bin', 8)(lambda t: rep(t, (0, 0, 80, 384), '나가라', 'NH', col=(8, 8, 8), mask=_dark_blob, vert=True, grow=2, mode='col'))
+@edit('g02/318.bin', 8)
+def _decoy(t):
+    """세로로 쓴 デコイマン. 글자가 있던 왼쪽은 오른쪽의 깨끗한 잡음으로 덮고 같은 자리에 새로 쓴다."""
+    w = 92
+    t.rgb[:, :w] = t.orig[::-1, t.W - w:]
+    for i, ch in enumerate('디코이맨'):
+        t.text((4, 8 + i * 94, 88, 8 + i * 94 + 84), ch, 'NH', (8, 8, 8), squeeze=0.4, ref=ch)
 
 
 # ---- スペクトラム handwritten chapter title (g03/294) ----
@@ -138,8 +167,14 @@ edit('g03/362.bin', 8)(lambda t: rep(t, (4, 4, 44, 316), '히카루를구해줘'
 # ---- 猿が笑った collage (g04/204) ----
 @edit('g04/204.bin', 8)
 def _g04_204(t):
-    for r, txt in (((6, 20, 58, 108), '원숭이'), ((18, 112, 46, 166), '가'), ((6, 186, 58, 300), '웃'), ((12, 304, 46, 384), '었다')):
-        rep(t, r, txt, 'SHB', mask=lambda t, r: _dark_blob(t, r, 120, 1), vert=True, grow=1)
+    """종이 조각의 안쪽을 종이 색으로 메우고 대비가 분명한 굵은 글씨로 쓴다."""
+    rs = np.random.RandomState(1)
+    for (x0, y0, x1, y1), txt, paper, ink in (((11, 22, 49, 95), '원숭이', 128, 8), ((20, 114, 43, 160), '가', 88, 248),
+                                              ((7, 190, 51, 286), '웃', 80, 248), ((17, 308, 36, 360), '었다', 232, 8)):
+        t.rgb[y0:y1, x0:x1] = np.clip(paper + rs.normal(0, 5, (y1 - y0, x1 - x0, 1)), 0, 255)
+        h = (y1 - y0) / len(txt)
+        for i, ch in enumerate(txt):
+            t.text((x0 + 2, int(y0 + i * h) + 2, x1 - 2, int(y0 + (i + 1) * h) - 1), ch, 'NH', (ink,) * 3, squeeze=0.35, ref=ch)
 
 
 # ---- 7月26日 6000億のダイヤモンド (g04/240) ----
