@@ -14,7 +14,7 @@ PS1 일본판 **シルバー事件 (The Silver Case, SLPS-02320)** 비공식 한
 2. xdeltaUI 같은 도구로 xdelta를 적용합니다. (Patch = xdelta, Source File = 원본 BIN, Output File = 새 파일명)
    - 명령줄:
      ```
-     xdelta3 -d -s "Silver Jiken - The Silver (Japan).bin" SilverJiken_KO_v1.3.xdelta "Silver Jiken - The Silver (Korean).bin"
+     xdelta3 -d -s "Silver Jiken - The Silver (Japan).bin" SilverJiken_KO_v1.4.xdelta "Silver Jiken - The Silver (Korean).bin"
      ```
 3. 원본 `.cue` 를 복사해 이름을 바꾸고 `FILE "..."` 줄을 새 `.bin` 파일명으로 고칩니다.
 4. 만들어진 `.cue` 를 DuckStation 등 PS1 에뮬레이터나 ODE 장치에서 실행합니다.
@@ -24,10 +24,10 @@ PS1 일본판 **シルバー事件 (The Silver Case, SLPS-02320)** 비공식 한
 | 원본 BIN 크기 | 746,409,552 바이트 |
 | 원본 BIN MD5 | `567326f593e510d07baa44c2abea8115` |
 | 원본 BIN SHA-1 | `a52f73b7c41ee6ac7121868914581413460fceeb` |
-| xdelta 크기 | 71,882,481 바이트 |
-| xdelta SHA-256 | `b7cfcf554cd897dcf87807aacd000c6d0fa6e55b2e2ca1b30ec485e467bba2a8` |
-| 결과 BIN MD5 | `d9b8d49de432280434284f2f07dfe0f2` |
-| 결과 BIN SHA-256 | `a08e8e5f52312eb18ca3d0d76751f75f6cbab8f5b0db3086b4090951c79c3d0c` |
+| xdelta 크기 | 71,881,993 바이트 |
+| xdelta SHA-256 | `cc1b30a0e2c30cb33f616b1fc22d38972d1b3a60022ce8c6f2407bc73c98986b` |
+| 결과 BIN MD5 | `37cdb5cd0bd3c80e56f4bda001c8ab95` |
+| 결과 BIN SHA-256 | `091e51100dc5eb537076bdda3a8f26d3797c745daf1d842723b46ddcb1b785de` |
 
 ## 주의
 - 원본에서 만든 **상태저장(세이브 스테이트)** 은 불러오지 마세요. 글꼴과 문자열 배치가 달라 글자가 깨집니다. 메모리 카드 세이브는 그대로 쓸 수 있습니다.
